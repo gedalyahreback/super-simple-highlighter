@@ -42,6 +42,19 @@ Retain Canva-like picker, hex/RGB, opacity, recent colors and saved presets from
 - Future optional explicit paste into focused editable fields (not automatic publication) can be considered separately; clipboard export is sufficient for initial release.
 - Test all A-Z/a-z mappings and exceptions, supported digit sets, supplementary-plane code points, combining accents, RTL, emoji, links and unchanged unsupported characters. Test combined flags and independent removal across intersecting annotations, restoration in subframes, formatting-only annotations and original-text copy.
 
+## Product direction: standalone first; deferred ecosystem
+The immediate release must surpass Super Simple Highlighter as an everyday Chrome extension: reliable persistence, frame support, expanded colors, overlapping color mixing and ordinary visual formatting. AI, keyboard integration and styled Unicode must not block this release. Preserve annotation data independently of rendering and keep optional semantic metadata extensible.
+
+After core release, consider a searchable annotation library, structured exports with source provenance, and a user-authorized API/MCP integration for GPT, Claude and Gemini. Explore shared formatting utilities with the dormant FUTO keyboard project (Refont); each application must remain independently useful. Integration with the multi-AI bridge is optional, not a dependency.
+
+### Deferred adaptive AI
+Learn the user's intuitive highlighting conventions from their own voluntary annotation history and corrections. Do not impose a universal color code, mandatory labels, or fixed meanings per color. Meanings can differ by subject, site, document type, project or purpose; overlapping colors retain independent source annotations and any inferred meanings. Learn formatting preferences and selection granularity as well as color.
+- Start with manual use; no required AI, API key or subscription.
+- Opt-in observation and tentative, contextual inference; handle insufficient evidence without forcing a classification.
+- Recommend colors or passages consistent with the user's prior behavior, optionally explain uncertainty, and treat acceptance/rejection/corrections as feedback. Never silently recolor existing annotations.
+- Keep learned preferences separate from original text, visual style and explicit user categories; support review, reset and deletion. Do not automatically export private highlights or send them to a model. Require explicit authorization and scope for external AI access.
+- Test two users with opposite color conventions, one user with context-dependent conventions, sparse history, changing preferences and overlapping categories. Verify that disabling AI preserves full manual behavior.
+
 ## Acceptance
 - Create/reload/recolor/remove highlights in ordinary pages, LinkedIn articles, same-origin, permitted cross-origin, nested and dynamic iframes.
 - Duplicate frame URLs, repeated text, missing frames and revoked permissions fail safely.
