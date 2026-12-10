@@ -69,4 +69,4 @@ Learn the user's intuitive highlighting conventions from their own voluntary ann
 - https://developer.chrome.com/docs/extensions/reference/manifest/content-scripts
 - https://developer.chrome.com/docs/modern-web-guidance/guides/ui-behaviors/highlight-text-ranges
 
-Status: requirements only; runtime changes and tests pending. Preserve GPL license and existing branch history.
+Status: initial MV3 implementation is in ../higherlight/ (0.1.0 development prototype). Core assertions and syntax checks passed in the authoring environment. Chromium smoke test is included but has not yet been executed; actual LinkedIn verification and remaining acceptance criteria are pending. See ../higherlight/README.md for scope and installation. Preserve GPL license and existing branch history.

@@ -18,7 +18,7 @@ async function eventually(fn,check,label){
   throw Error(label+": "+JSON.stringify(result));
 }
 async function select(frame,selector,start,end){
-  await frame.locator(selector).waitFor();
+  await frame.locator(selector).first().waitFor();
   return frame.evaluate(({selector,start,end})=>{
     const el=document.querySelector(selector),w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n,pos=0,first,last;
     while(n=w.nextNode()){if(!first&&start<pos+n.length)first=[n,start-pos];if(!last&&end<=pos+n.length)last=[n,end-pos];pos+=n.length}
