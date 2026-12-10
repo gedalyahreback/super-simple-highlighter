@@ -19,9 +19,9 @@ async function selectedFrame(tabId){
   if(focused.length===1)return focused[0].frameId;
   throw Error(found.length?"Multiple frames have selections; use the context menu on the intended text.":"Select text on the page first, or use the context menu.");
 }
-async function apply(tabId,frameId,style){
+async function apply(tabId,frameId,style,selectionText){
   if(!H.frameIdentity(await frames(tabId),frameId))throw Error("This frame cannot be identified uniquely; highlighting is unavailable here.");
-  const response=await send(tabId,frameId,{type:"apply",style:H.style(style)});
+  const response=await send(tabId,frameId,{type:"apply",style:H.style(style),selectionText});
   if(!response?.ok)throw Error(response?.error||"This document is not accessible. Reload the page and check site permissions.");
   return response;
 }
@@ -52,7 +52,7 @@ chrome.contextMenus.onClicked.addListener(async(info,tab)=>{
     }
     else if(id.startsWith("hl-format:"))style={color:null,[id.split(":")[1]]:true};
     else return;
-    await apply(tab.id,frameId,style);await chrome.action.setBadgeText({tabId:tab.id,text:""});await chrome.action.setTitle({tabId:tab.id,title:"HigherLight"});
+    await apply(tab.id,frameId,style,info.selectionText);await chrome.action.setBadgeText({tabId:tab.id,text:""});await chrome.action.setTitle({tabId:tab.id,title:"HigherLight"});
   }catch(e){await report(tab.id,frameId,e)}
 });
 chrome.commands.onCommand.addListener(async(command,tab)=>{

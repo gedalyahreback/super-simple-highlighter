@@ -40,6 +40,6 @@ async function loadRecords(){
   }
 }
 $("undo").addEventListener("click",async()=>{try{const r=records.filter(r=>r.deleted).sort((a,b)=>b.deletedAt-a.deletedAt)[0];if(r)await chrome.storage.local.set({[PREFIX+r.id]:{...r,deleted:false,updatedAt:Date.now()}});status("Annotation restored.")}catch(e){status(e.message)}});
-$("apply").addEventListener("click",async()=>{try{await remember();const r=await chrome.runtime.sendMessage({type:"popup-apply",tabId:tab.id,style:H.style(style)});status(r?.ok?"Annotation saved.":r?.error||"Could not apply the style.")}catch(e){status(e.message)}});
+$("apply").addEventListener("click",async()=>{try{await remember();const r=await chrome.runtime.sendMessage({type:"popup-apply",tabId:tab.id,style:H.style(style)});status(r?.ok?(r.rendered?"Annotation applied.":r.error?"Saved, but rendering failed: "+r.error:"Saved; rendering pending."):r?.error||"Could not apply the style.")}catch(e){status(e.message)}});
 chrome.storage.onChanged.addListener((c,a)=>{if(a==="local"&&Object.keys(c).some(k=>k.startsWith(PREFIX)))loadRecords().catch(e=>status(e.message))});
 (async()=>{const all=await chrome.storage.local.get(["hl:style","hl:blend","hl:recents"]);style=all["hl:style"]||{...H.defaults};recents=(all["hl:recents"]||[]).filter(H.hex);$("blend").value=all["hl:blend"]||"pigment";swatches($("palette"),H.palette);swatches($("recents"),recents);preview();[tab]=await chrome.tabs.query({active:true,currentWindow:true});if(!tab?.url){status("This tab cannot be annotated.");return}await loadRecords()})().catch(e=>status(e.message));

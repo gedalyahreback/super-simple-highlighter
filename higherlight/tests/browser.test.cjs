@@ -45,6 +45,7 @@ async function select(frame,selector,start,end){
       const r=await message(frameUrl,{type:"apply",style});assert.ok(r?.ok,JSON.stringify(r));return r.id;
     };
     await ready(url);
+    await page.evaluate(()=>{const d=document.createElement("div");d.id="hl-test-mutations";document.body.append(d);window.hlTestInterval=setInterval(()=>{d.textContent=String(Date.now())},40)});
     const selected=await select(page,"#article",0,28);
     const palette=await message(url,{type:"open-palette",selectionText:selected});
     assert.ok(palette?.ok,JSON.stringify(palette));
@@ -52,10 +53,12 @@ async function select(frame,selector,start,end){
     assert.equal(await dialog.getByRole("button").count(),25);
     await dialog.getByRole("button",{name:"Yellow",exact:true}).click();
     await dialog.waitFor({state:"detached"});
-    await eventually(()=>diag(url),r=>r?.resolved===1&&r.native+r.wrappers>0&&!r.running&&!r.error,"First highlight");
+    await eventually(()=>diag(url),r=>r?.resolved===1&&r.native+r.wrappers>0&&!r.running&&!r.error,"First highlight during continuous DOM mutations");
     const b=await apply(page,url,"#article",16,42,{color:"#60D9F5",alpha:1,bold:true,italic:true});
     await eventually(()=>diag(url),r=>r?.resolved===2&&r.segments===3&&r.wrappers>0&&!r.running&&!r.error,"Overlap and formatting");
     assert.ok(await page.locator("[data-higherlight-segment]").count());
+    assert.equal(await page.locator("[data-higherlight-segment]").first().evaluate(e=>getComputedStyle(e).fontWeight),"700");
+    await page.evaluate(()=>{clearInterval(window.hlTestInterval);document.querySelector("#hl-test-mutations").remove()});
     assert.equal(await page.locator("#article").textContent(),"The company announced a new AI platform for enterprise customers. Highlight across this inline element, then add an overlapping color.");
     await worker.evaluate(async id=>{const key="hl:record:"+id;const r=(await chrome.storage.local.get(key))[key];await chrome.storage.local.set({[key]:{...r,deleted:true}})},b);
     await eventually(()=>diag(url),r=>r?.resolved===1&&r.segments===1&&r.wrappers===0&&!r.running&&!r.error,"Independent deletion");
