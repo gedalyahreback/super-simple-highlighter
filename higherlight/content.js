@@ -1,11 +1,29 @@
 /* HigherLight — GPL-3.0-or-later */
 (()=>{
+if(globalThis.__higherlightActive)return;
+globalThis.__higherlightActive=true;
 const H=globalThis.HigherLight,PREFIX="hl:record:";
 const wrapperAttr="data-higherlight-segment";
 const ownWrappers=new Set(),nativeNames=new Set();
 let lastRender={resolved:0,unresolved:0,segments:0,error:null};
 let sheet=null,identity=null,timer=null,running=false,dirty=false,noticeHost=null;
 let lastPaint=null,paintedIds=new Set(),contextSelection=null;
+let stopped=false;
+const lifecycle=new AbortController();
+function alive(){try{return !stopped&&!!chrome.runtime.id}catch{return false}}
+function stop(){
+  if(stopped)return;stopped=true;globalThis.__higherlightActive=false;dirty=false;
+  if(timer!==null){clearTimeout(timer);timer=null}
+  clearTimeout(noticeTimer);observer.disconnect();lifecycle.abort();closePalette();noticeHost?.remove();
+  try{clearRender()}catch{}
+  if(sheet){try{document.adoptedStyleSheets=document.adoptedStyleSheets.filter(x=>x!==sheet)}catch{}sheet=null}
+  try{chrome.runtime.onMessage.removeListener(onMessage)}catch{}
+  try{chrome.storage.onChanged.removeListener(onStorageChanged)}catch{}
+}
+function active(){if(alive())return true;stop();return false}
+function invalidated(e){if(!alive()||/extension context invalidated/i.test(String(e?.message||e))){stop();return true}return false}
+async function guarded(task){if(!active())return {ok:false,error:"Refresh this tab after updating HigherLight."};try{return await task()}catch(e){return {ok:false,error:invalidated(e)?"Refresh this tab after updating HigherLight.":String(e.message||e)}}}
+
 const excluded="script,style,noscript,template,textarea,input,select,option,button,[contenteditable]:not([contenteditable='false']),[role='textbox'],[data-higherlight-ui]";
 function index(){
   const root=document.body;if(!root)return {nodes:[],text:""};
@@ -29,7 +47,7 @@ function selection(){
   }
   if(start===null||end<=start)return null;
   const a=H.anchor(text,start,end);
-  if(!a||!a.exact.trim()||a.exact!==r.toString())return null;
+  if(!a||!a.exact.trim()||a.exact.replace(/\s+/g," ").trim()!==r.toString().replace(/\s+/g," ").trim())return null;
   return a;
 }
 async function getIdentity(){
@@ -85,14 +103,16 @@ function ownUI(n){return n.nodeType===1&&n.hasAttribute("data-higherlight-ui")}
 const observer=new MutationObserver(mutations=>{
   if(mutations.some(m=>m.type!=="childList"||[...m.addedNodes,...m.removedNodes].some(n=>!ownUI(n))))schedule();
 });
-function observe(){if(document.body)observer.observe(document.body,{subtree:true,childList:true,characterData:true})}
+function observe(){if(active()&&document.body)observer.observe(document.body,{subtree:true,childList:true,characterData:true})}
 // Throttle, rather than debounce: a busy webpage must not starve rendering.
 function schedule(){
+  if(!active())return;
   dirty=true;
   if(timer!==null||running)return;
   timer=setTimeout(()=>{timer=null;void render()},120);
 }
 async function render(){
+  if(!active())return;
   if(running){dirty=true;return}
   if(timer!==null){clearTimeout(timer);timer=null}
   if(!document.body)return;
@@ -100,7 +120,9 @@ async function render(){
   running=true;dirty=false;
   try{
     identity=await getIdentity();
+    if(!active())return;
     const all=await chrome.storage.local.get(null);
+    if(!active())return;
     if(!window.getSelection()?.isCollapsed&&window.getSelection()?.rangeCount){dirty=true;return}
     lastRender={resolved:0,unresolved:0,segments:0,error:null};
     if(!identity){observer.disconnect();clearRender();lastRender.error="Ambiguous or inaccessible document identity";return;}
@@ -135,10 +157,10 @@ async function render(){
       sheet.replaceSync(rules.join("\n"));
     }
     lastPaint=paintSignature(index(),segments);paintedIds=new Set(records.map(r=>r.id));
-  }catch(e){lastPaint=null;paintedIds.clear();lastRender.error=String(e.message||e);console.warn("HigherLight render:",e)}finally{running=false;observe();if(dirty&&window.getSelection()?.isCollapsed)schedule()}
+  }catch(e){if(!invalidated(e)){lastPaint=null;paintedIds.clear();lastRender.error=String(e.message||e);console.warn("HigherLight render:",e)}}finally{running=false;if(active()){observe();if(dirty&&window.getSelection()?.isCollapsed)schedule()}}
 }
 function notice(text){
-  if(!document.body)return;
+  if(!active()||!document.body)return;
   showNotice(text);
 }
 let noticeRoot=null,noticeTimer;
@@ -156,13 +178,26 @@ function selectionSnapshot(expectedText){
   const a=selection(),live=window.getSelection();
   const matches=(anchor,visible)=>expectedText===undefined||[anchor.exact,visible].some(t=>normalizeText(t)===normalizeText(expectedText));
   if(a&&matches(a,live.toString()))return {anchor:a,visible:live.toString(),rect:live.getRangeAt(0).getBoundingClientRect(),url:location.href};
-  if(!a&&expectedText!==undefined&&contextSelection&&contextSelection.url===location.href&&Date.now()-contextSelection.at<60000&&matches(contextSelection.anchor,contextSelection.visible))return contextSelection;
+  if(expectedText!==undefined&&contextSelection&&contextSelection.url===location.href&&Date.now()-contextSelection.at<60000&&matches(contextSelection.anchor,contextSelection.visible))return contextSelection;
+  // A freshly injected content script may not have seen the context-menu event.
+  // Recover only an unambiguous exact quote in the explicitly targeted frame.
+  if(!a&&typeof expectedText==="string"&&expectedText.trim()){
+    const ix=index(),quote=expectedText.trim(),start=ix.text.indexOf(quote);
+    if(start>=0&&ix.text.indexOf(quote,start+1)===-1){
+      const anchor=H.anchor(ix.text,start,start+quote.length),parts=pieces(ix.nodes,start,start+quote.length);
+      if(anchor&&parts.length){
+        const range=new Range(),first=parts[0],last=parts[parts.length-1];
+        range.setStart(first.node,first.from);range.setEnd(last.node,last.to);
+        return {anchor,visible:quote,rect:range.getBoundingClientRect(),url:location.href};
+      }
+    }
+  }
   return null;
 }
 document.addEventListener("contextmenu",e=>{
-  if(!e.isTrusted)return;
+  if(!e.isTrusted||!active())return;
   const snapshot=selectionSnapshot();contextSelection=snapshot?{...snapshot,at:Date.now()}:null;
-},true);
+},{capture:true,signal:lifecycle.signal});
 function annotationId(){return typeof crypto.randomUUID==="function"?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("")}
 async function apply(style,captured=null,expectedText){
   const snapshot=captured||selectionSnapshot(expectedText);
@@ -175,10 +210,16 @@ async function apply(style,captured=null,expectedText){
   const id=annotationId();
   const r={id,key:idn.key,pageUrl:idn.pageUrl,framePath:idn.framePath,anchor:a,style:normalized,createdAt:Date.now(),deleted:false,schema:1};
   await chrome.storage.local.set({[PREFIX+id]:r});
+  if(!active())return {ok:true,id,rendered:false,error:"Refresh this tab after updating HigherLight."};
   contextSelection=null;
   const s=window.getSelection();if(s&&!s.isCollapsed&&normalizeText(s.toString())===normalizeText(snapshot.visible||a.exact))s.removeAllRanges();
   // Paint immediately on an explicit user action; do not wait for DOM quiescence.
   await render();
+  for(let i=0;i<10&&active()&&!paintedIds.has(id);i++){
+    if(lastRender.error)break;
+    if(!running&&window.getSelection()?.isCollapsed)await render();
+    if(!paintedIds.has(id))await new Promise(r=>setTimeout(r,40));
+  }
   if(!paintedIds.has(id))schedule();
   const rendered=paintedIds.has(id);
   notice(rendered?"HigherLight applied":lastRender.error?"Saved, but rendering failed: "+lastRender.error:"Saved; rendering pending.");
@@ -198,6 +239,7 @@ async function openPalette(expectedText){
   const snapshot=selectionSnapshot(expectedText);
   if(!snapshot)return {ok:false,error:"Select non-editable webpage text first."};
   const {anchor:a,rect,url}=snapshot,idn=await getIdentity();
+  if(!active())return {ok:false,error:"Refresh this tab after updating HigherLight."};
   if(!idn||url!==location.href||!H.resolve(index().text,a))return {ok:false,error:"The selected passage is no longer available or this frame is ambiguous."};
   const captured={...snapshot,key:idn.key};
   const host=document.createElement("div");paletteHost=host;
@@ -221,12 +263,11 @@ async function openPalette(expectedText){
     b.addEventListener("click",async e=>{
       if(!e.isTrusted||busy||paletteHost!==host)return;
       busy=true;closePalette();
-      try{const result=await apply({...H.defaults,color},captured);if(!result?.ok)notice(result?.error||"Could not apply the color.");}
-      catch(err){notice(String(err.message||err));}
+      const result=await guarded(()=>apply({...H.defaults,color},captured));if(!result?.ok)notice(result?.error||"Could not apply the color.");
     });
     grid.append(b);
   }
-  panel.append(header,grid);root.append(css,panel);document.body.append(host);
+  panel.append(header,grid);try{const styleSheet=new CSSStyleSheet();styleSheet.replaceSync(css.textContent);root.adoptedStyleSheets=[styleSheet];root.append(panel)}catch{root.append(css,panel)}document.body.append(host);
   const bounds=host.getBoundingClientRect(),gap=6;
   const left=Math.max(gap,Math.min(rect.left,innerWidth-bounds.width-gap));
   const below=rect.bottom+gap,above=rect.top-bounds.height-gap;
@@ -252,18 +293,22 @@ async function openPalette(expectedText){
   return {ok:true};
 }
 
-chrome.runtime.onMessage.addListener((m,sender,reply)=>{
-  if(sender.id!==chrome.runtime.id)return;
+function onMessage(m,sender,reply){
+  if(!active()||sender.id!==chrome.runtime.id)return;
+  if(m.type==="ping"){reply({ok:true});return;}
   if(m.type==="diagnostics"){reply({...lastRender,native:nativeNames.size,wrappers:ownWrappers.size,running,dirty});return;}
   if(m.type==="selection"){reply({selected:!!selection(),focused:document.hasFocus()});return;}
-  if(m.type==="open-palette"){openPalette(m.selectionText).then(reply,e=>reply({ok:false,error:e.message}));return true;}
-  if(m.type==="apply"){closePalette();apply(m.style,null,m.selectionText).then(reply,e=>reply({ok:false,error:e.message}));return true;}
+  if(m.type==="open-palette"){guarded(()=>openPalette(m.selectionText)).then(reply);return true;}
+  if(m.type==="apply"){closePalette();guarded(()=>apply(m.style,null,m.selectionText)).then(reply);return true;}
   if(m.type==="refresh"){schedule();reply({ok:true});return}
   if(m.type==="notice"){notice(m.text);reply({ok:true});}
-});
-chrome.storage.onChanged.addListener((changes,area)=>{if(area==="local"&&Object.keys(changes).some(k=>k.startsWith(PREFIX)||k==="hl:blend"))schedule()});
-document.addEventListener("selectionchange",()=>{if(dirty&&window.getSelection()?.isCollapsed)schedule()});
-addEventListener("popstate",()=>{closePalette();schedule()});addEventListener("hashchange",()=>{closePalette();schedule()});
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change",schedule);
+}
+function onStorageChanged(changes,area){if(active()&&area==="local"&&Object.keys(changes).some(k=>k.startsWith(PREFIX)||k==="hl:blend"))schedule()}
+chrome.runtime.onMessage.addListener(onMessage);
+chrome.storage.onChanged.addListener(onStorageChanged);
+const opts={signal:lifecycle.signal};
+document.addEventListener("selectionchange",()=>{if(active()&&dirty&&window.getSelection()?.isCollapsed)schedule()},opts);
+addEventListener("popstate",()=>{closePalette();schedule()},opts);addEventListener("hashchange",()=>{closePalette();schedule()},opts);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",schedule,opts);
 observe();schedule();
 })();

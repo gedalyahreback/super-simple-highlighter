@@ -11,6 +11,13 @@ async function identity(sender){
   return H.frameIdentity(fs,sender.frameId);
 }
 async function send(tabId,frameId,message){try{return await chrome.tabs.sendMessage(tabId,message,{frameId})}catch{return null}}
+async function ensureFrame(tabId,frameId){
+  if((await send(tabId,frameId,{type:"ping"}))?.ok)return;
+  try{
+    await chrome.scripting.executeScript({target:{tabId,frameIds:[frameId]},files:["core.js","content.js"]});
+  }catch(e){throw Error("HigherLight cannot access the selected frame: "+String(e.message||e)+". Check site access and reload the tab.")}
+  if(!(await send(tabId,frameId,{type:"ping"}))?.ok)throw Error("HigherLight could not reconnect to the selected frame. Refresh the tab.");
+}
 async function selectedFrame(tabId){
   const fs=await frames(tabId);
   const found=(await Promise.all(fs.map(async f=>({frameId:f.frameId,selection:await send(tabId,f.frameId,{type:"selection"})})))).filter(x=>x.selection?.selected);
@@ -21,6 +28,7 @@ async function selectedFrame(tabId){
 }
 async function apply(tabId,frameId,style,selectionText){
   if(!H.frameIdentity(await frames(tabId),frameId))throw Error("This frame cannot be identified uniquely; highlighting is unavailable here.");
+  await ensureFrame(tabId,frameId);
   const response=await send(tabId,frameId,{type:"apply",style:H.style(style),selectionText});
   if(!response?.ok)throw Error(response?.error||"This document is not accessible. Reload the page and check site permissions.");
   return response;
@@ -30,12 +38,16 @@ async function setup(){
   chrome.contextMenus.create({id:"hl-root",title:"HigherLight",contexts:["selection"]});
   chrome.contextMenus.create({id:"hl-current",parentId:"hl-root",title:"Apply current style",contexts:["selection"]});
   chrome.contextMenus.create({id:"hl-colors",parentId:"hl-root",title:"Highlight color",contexts:["selection"]});
+  const labels=["🟨 Yellow","🟨 Amber","🟧 Orange","🟥 Coral","🟥 Rose","🩷 Pink","🟪 Lavender","🟪 Violet","🟦 Periwinkle","🟦 Sky blue","🟦 Cyan","🟩 Turquoise","🟩 Emerald","🟩 Light green","🟩 Lime","🟩 Pale lime","🟧 Peach","🟫 Tan","🔘 Blue gray","🔘 Gray","⬜ White","🔘 Slate","⬛ Charcoal","⬛ Near black"];
+  for(const [i,label] of labels.entries())chrome.contextMenus.create({id:"hl-color:"+i,parentId:"hl-colors",title:label,contexts:["selection"]});
+  chrome.contextMenus.create({id:"hl-palette",parentId:"hl-root",title:"Color palette…",contexts:["selection"]});
   for(const flag of H.flags)chrome.contextMenus.create({id:"hl-format:"+flag,parentId:"hl-root",title:flag==="strike"?"Strikethrough":flag[0].toUpperCase()+flag.slice(1),contexts:["selection"]});
 }
 chrome.runtime.onInstalled.addListener(()=>setup().catch(console.error));
 async function report(tabId,frameId,error){
   await chrome.action.setBadgeText({tabId,text:"!"});await chrome.action.setTitle({tabId,title:String(error.message||error)});
-  await send(tabId,frameId,{type:"notice",text:String(error.message||error)});
+  const shown=await send(tabId,frameId,{type:"notice",text:String(error.message||error)});
+  if(!shown?.ok)await send(tabId,0,{type:"notice",text:String(error.message||error)});
 }
 chrome.contextMenus.onClicked.addListener(async(info,tab)=>{
   if(!tab?.id)return;const frameId=info.frameId??0;
@@ -43,7 +55,12 @@ chrome.contextMenus.onClicked.addListener(async(info,tab)=>{
     let style;
     const id=String(info.menuItemId);
     if(id==="hl-current")style=(await chrome.storage.local.get("hl:style"))["hl:style"]||H.defaults;
-    else if(id==="hl-colors"){
+    else if(id.startsWith("hl-color:")){
+      const color=H.palette[Number(id.slice("hl-color:".length))];if(!color)return;
+      style={...H.defaults,color};
+    }
+    else if(id==="hl-palette"){
+      await ensureFrame(tab.id,frameId);
       const response=await send(tab.id,frameId,{type:"open-palette",selectionText:info.selectionText});
       if(!response?.ok)throw Error(response?.error||"Cannot open color palette. Reload the page and check site permissions.");
       await chrome.action.setBadgeText({tabId:tab.id,text:""});
