@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "HigherLight (Development)",
+  "version": "0.1.0",
+  "description": "Local, frame-aware highlighting and text formatting.",
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "contextMenus",
+    "webNavigation"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "HigherLight"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "core.js",
+        "content.js"
+      ],
+      "all_frames": true,
+      "match_origin_as_fallback": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "apply-highlight": {
+      "suggested_key": {
+        "default": "Alt+Shift+H"
+      },
+      "description": "Apply current HigherLight style"
+    }
+  }
+}

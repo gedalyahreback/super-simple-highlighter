@@ -1,0 +1,68 @@
+/* HigherLight — GPL-3.0-or-later */
+importScripts("core.js");
+const H=globalThis.HigherLight;
+const PREFIX="hl:record:";
+async function frames(tabId){return (await chrome.webNavigation.getAllFrames({tabId}))||[]}
+async function identity(sender){
+  if(!sender.tab||sender.frameId===undefined)return null;
+  const fs=await frames(sender.tab.id);
+  const f=fs.find(x=>x.frameId===sender.frameId);
+  if(!f|| (sender.documentId&&f.documentId&&sender.documentId!==f.documentId))return null;
+  return H.frameIdentity(fs,sender.frameId);
+}
+async function send(tabId,frameId,message){try{return await chrome.tabs.sendMessage(tabId,message,{frameId})}catch{return null}}
+async function selectedFrame(tabId){
+  const fs=await frames(tabId);
+  const found=(await Promise.all(fs.map(async f=>({frameId:f.frameId,selection:await send(tabId,f.frameId,{type:"selection"})})))).filter(x=>x.selection?.selected);
+  if(found.length===1)return found[0].frameId;
+  const focused=found.filter(x=>x.selection.focused);
+  if(focused.length===1)return focused[0].frameId;
+  throw Error(found.length?"Multiple frames have selections; use the context menu on the intended text.":"Select text on the page first, or use the context menu.");
+}
+async function apply(tabId,frameId,style){
+  if(!H.frameIdentity(await frames(tabId),frameId))throw Error("This frame cannot be identified uniquely; highlighting is unavailable here.");
+  const response=await send(tabId,frameId,{type:"apply",style:H.style(style)});
+  if(!response?.ok)throw Error(response?.error||"This document is not accessible. Reload the page and check site permissions.");
+  return response;
+}
+async function setup(){
+  await chrome.contextMenus.removeAll();
+  chrome.contextMenus.create({id:"hl-root",title:"HigherLight",contexts:["selection"]});
+  chrome.contextMenus.create({id:"hl-current",parentId:"hl-root",title:"Apply current style",contexts:["selection"]});
+  chrome.contextMenus.create({id:"hl-colors",parentId:"hl-root",title:"Highlight color",contexts:["selection"]});
+  for(const [i,color] of H.palette.entries())chrome.contextMenus.create({id:"hl-color:"+i,parentId:"hl-colors",title:color,contexts:["selection"]});
+  for(const flag of H.flags)chrome.contextMenus.create({id:"hl-format:"+flag,parentId:"hl-root",title:flag==="strike"?"Strikethrough":flag[0].toUpperCase()+flag.slice(1),contexts:["selection"]});
+}
+chrome.runtime.onInstalled.addListener(()=>setup().catch(console.error));
+async function report(tabId,frameId,error){
+  await chrome.action.setBadgeText({tabId,text:"!"});await chrome.action.setTitle({tabId,title:String(error.message||error)});
+  await send(tabId,frameId,{type:"notice",text:String(error.message||error)});
+}
+chrome.contextMenus.onClicked.addListener(async(info,tab)=>{
+  if(!tab?.id)return;const frameId=info.frameId??0;
+  try{
+    let style;
+    const id=String(info.menuItemId);
+    if(id==="hl-current")style=(await chrome.storage.local.get("hl:style"))["hl:style"]||H.defaults;
+    else if(id.startsWith("hl-color:"))style={...H.defaults,color:H.palette[Number(id.split(":")[1])]};
+    else if(id.startsWith("hl-format:"))style={color:null,[id.split(":")[1]]:true};
+    else return;
+    await apply(tab.id,frameId,style);await chrome.action.setBadgeText({tabId:tab.id,text:""});await chrome.action.setTitle({tabId:tab.id,title:"HigherLight"});
+  }catch(e){await report(tab.id,frameId,e)}
+});
+chrome.commands.onCommand.addListener(async(command,tab)=>{
+  if(command!=="apply-highlight"||!tab?.id)return;
+  try{await apply(tab.id,await selectedFrame(tab.id),(await chrome.storage.local.get("hl:style"))["hl:style"]||H.defaults);await chrome.action.setBadgeText({tabId:tab.id,text:""});await chrome.action.setTitle({tabId:tab.id,title:"HigherLight"});}
+  catch(e){await report(tab.id,0,e)}
+});
+chrome.runtime.onMessage.addListener((m,sender,reply)=>{
+  if(sender.id!==chrome.runtime.id)return;
+  if(m.type==="identity"){identity(sender).then(value=>reply({ok:!!value,value}),e=>reply({ok:false,error:e.message}));return true;}
+  if(m.type==="popup-apply"&&!sender.tab){
+    (async()=>{const tabId=m.tabId;return apply(tabId,await selectedFrame(tabId),m.style)})().then(reply,e=>reply({ok:false,error:e.message}));return true;
+  }
+});
+async function refresh(tabId){try{const fs=await frames(tabId);await Promise.all(fs.map(f=>send(tabId,f.frameId,{type:"refresh"})))}catch{}}
+chrome.webNavigation.onCompleted.addListener(e=>{void refresh(e.tabId)});
+chrome.webNavigation.onHistoryStateUpdated.addListener(e=>{void refresh(e.tabId)});
+chrome.webNavigation.onReferenceFragmentUpdated.addListener(e=>{void refresh(e.tabId)});

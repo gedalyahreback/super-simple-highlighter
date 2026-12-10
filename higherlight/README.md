@@ -1,0 +1,15 @@
+# HigherLight 0.1.0 — development prototype
+
+Standalone MV3 extension in this directory. No build tools or network services required. The legacy extension in the parent directory is unchanged. GPL-3.0-or-later, see ../LICENSE.
+
+## Install
+1. Clone the repository and check out higherlight/frame-aware-overlap.
+2. Open chrome://extensions, enable Developer mode, choose Load unpacked, and select this higherlight directory (not the repository root).
+3. Refresh existing tabs. Grant site access where needed. The extension requests HTTP/HTTPS host access to support eligible cross-origin frames; restrict site access in Chrome if desired.
+4. Select text, right-click > HigherLight > choose a color or formatting, or use the popup / Alt+Shift+H. Use the popup to set custom color, opacity, overlap mode, edit or remove existing page annotations, or undo a removal.
+
+## Test
+Run node tests/core.test.cjs from this directory. For manual browser fixtures, run python3 -m http.server 8765 here, and optionally a second server on 8766 from the same directory. Open http://localhost:8765/tests/fixture.html. Test overlapping ranges, bold/italic/underline/strike, formatting only, Hebrew/English, reload, nested/dynamic frames, cross-origin (port 8766), and intentionally duplicated frame URLs (must reject ambiguous frames). Compare on LinkedIn manually. Keep the original highlighter disabled on test pages when diagnosing conflicts.
+
+## Current scope and limits
+This is a first vertical slice, not a production release. Pure core logic tests have been exercised in the authoring environment; actual Chrome integration has not been verified. Existing records are not imported; no legacy migration, annotation export, persistent named presets, floating selection toolbar, full undo/redo, or AI/Unicode features yet. Popup, context menu and one shortcut are implemented. The native CSS Highlight API handles compatible paint effects, with reversible spans for bold/italic. Framework-heavy sites, CSP, shadow DOM, repeated text, frame navigation, iframe permission limitations and popup selection retention require browser testing. Identical sibling frame URLs are deliberately unsupported to avoid attaching to the wrong document. Full exact page URL and ancestry are used as provisional identity. Data is local in chrome.storage.local; no network transfer. Browser-internal pages, PDFs, contenteditable and form inputs are excluded. Annotation records are soft-deleted and can be restored; there is no permanent-delete UI in this prototype.
