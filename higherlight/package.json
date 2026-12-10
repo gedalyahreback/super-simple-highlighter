@@ -1,0 +1,12 @@
+{
+  "name": "higherlight-dev",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "node tests/core.test.cjs",
+    "test:browser": "node tests/browser.test.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.51.1"
+  }
+}

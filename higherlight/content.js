@@ -3,6 +3,7 @@
 const H=globalThis.HigherLight,PREFIX="hl:record:";
 const wrapperAttr="data-higherlight-segment";
 const ownWrappers=new Set(),nativeNames=new Set();
+let lastRender={resolved:0,unresolved:0,segments:0,error:null};
 let sheet=null,identity=null,timer=null,running=false,dirty=false,noticeHost=null;
 const excluded="script,style,noscript,template,textarea,input,select,option,button,[contenteditable]:not([contenteditable='false']),[role='textbox'],[data-higherlight-ui]";
 function index(){
@@ -78,11 +79,15 @@ async function render(){
     const all=await chrome.storage.local.get(null);
     if(!window.getSelection()?.isCollapsed&&window.getSelection()?.rangeCount){dirty=true;return}
     observer.disconnect();clearRender();
-    if(!identity)return;
+    lastRender={resolved:0,unresolved:0,segments:0,error:null};
+    if(!identity){lastRender.error="Ambiguous or inaccessible document identity";return;}
     let ix=index();
-    const records=Object.entries(all).filter(([k,r])=>k.startsWith(PREFIX)&&r&&!r.deleted&&r.key===identity.key).map(([,r])=>{const p=H.resolve(ix.text,r.anchor);return p?{...r,...p}:null}).filter(Boolean);
+    const saved=Object.entries(all).filter(([k,r])=>k.startsWith(PREFIX)&&r&&!r.deleted&&r.key===identity.key);
+    const records=saved.map(([,r])=>{const p=H.resolve(ix.text,r.anchor);return p?{...r,...p}:null}).filter(Boolean);
+    lastRender.resolved=records.length;lastRender.unresolved=saved.length-records.length;
     const mode=all["hl:blend"]||"pigment",dark=darkPage();
     const segments=H.segments(records).map(s=>({...s,appearance:H.appearance(s.records,mode,dark)}));
+    lastRender.segments=segments.length;
     const useNative=nativeAvailable();
     // Reverse offsets so splitting a node cannot invalidate earlier pieces.
     for(const s of [...segments].reverse()){
@@ -101,7 +106,7 @@ async function render(){
       }
       sheet.replaceSync(rules.join("\n"));
     }
-  }catch(e){console.warn("HigherLight render:",e)}finally{running=false;observe();if(dirty&&window.getSelection()?.isCollapsed)schedule()}
+  }catch(e){lastRender.error=String(e.message||e);console.warn("HigherLight render:",e)}finally{running=false;observe();if(dirty&&window.getSelection()?.isCollapsed)schedule()}
 }
 function notice(text){
   if(!document.body)return;
@@ -120,6 +125,7 @@ function showNotice(text){
 async function apply(style){
   const a=selection();if(!a)return {ok:false,error:"Select non-editable webpage text first."};
   const idn=await getIdentity();if(!idn)return {ok:false,error:"This embedded document cannot be identified uniquely."};
+  if(!H.resolve(index().text,a))return {ok:false,error:"The selected passage cannot be distinguished from repeated text. Select a longer passage."};
   const normalized=H.style(style);
   if(!normalized.color&&!H.flags.some(f=>normalized[f]))return {ok:false,error:"Choose a color or formatting option."};
   const id=crypto.randomUUID();
@@ -130,6 +136,7 @@ async function apply(style){
 }
 chrome.runtime.onMessage.addListener((m,sender,reply)=>{
   if(sender.id!==chrome.runtime.id)return;
+  if(m.type==="diagnostics"){reply({...lastRender,native:nativeNames.size,wrappers:ownWrappers.size,running,dirty});return;}
   if(m.type==="selection"){reply({selected:!!selection(),focused:document.hasFocus()});return;}
   if(m.type==="apply"){apply(m.style).then(reply,e=>reply({ok:false,error:e.message}));return true;}
   if(m.type==="refresh"){schedule();reply({ok:true});return}
