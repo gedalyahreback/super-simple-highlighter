@@ -1,4 +1,4 @@
-# HigherLight 0.1.3 — development prototype
+# HigherLight 0.1.4 — development prototype
 
 Standalone MV3 extension in this directory. No build tools or network services required. The legacy extension in the parent directory is unchanged. GPL-3.0-or-later, see ../LICENSE.
 
@@ -15,6 +15,9 @@ Version 0.1.1 reproduced a renderer starvation bug on continuously mutating page
 
 ## 0.1.3
 Restore the native hover submenu (approximate colored markers and names; exact colors in the separate palette). Reconnect a missing content script using scripting.executeScript in the selected frame; recover an unambiguous exact selection if the script was injected after the context-menu event. Handle extension reloads by stopping stale observers, timers and listeners. The new scripting permission may require approval. Refresh existing tabs after reloading. Duplicate sibling frame URLs remain deliberately unsupported; actual LinkedIn and full installed-extension verification pending.
+
+## 0.1.4
+Add approved HigherLight HL logo to extension and toolbar icons at 16/32/48/128 px. Includes all 0.1.3 frame routing and lifecycle fixes. Seven background routing checks passed with mocked Chrome APIs; actual LinkedIn verification pending.
 
 ## Test
 Run node tests/core.test.cjs from this directory. For manual browser fixtures, run python3 -m http.server 8765 here, and optionally a second server on 8766 from the same directory. Open http://localhost:8765/tests/fixture.html. Test overlapping ranges, bold/italic/underline/strike, formatting only, Hebrew/English, reload, nested/dynamic frames, cross-origin (port 8766), and intentionally duplicated frame URLs (must reject ambiguous frames). Compare on LinkedIn manually. Keep the original highlighter disabled on test pages when diagnosing conflicts.
