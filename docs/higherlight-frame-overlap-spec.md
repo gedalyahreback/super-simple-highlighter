@@ -27,6 +27,21 @@ Retain Canva-like picker, hex/RGB, opacity, recent colors and saved presets from
 - Remove/edit any source highlight independently and recompute overlap segments; preserve notes, tags and undo. Retain wrapper renderer as compatibility option during migration.
 - Preserve legacy exports and reversible import with migration report.
 
+## P0: independent text formatting
+- Offer bold, italic, underline and strikethrough toggles in the selection toolbar, context menu and popup. Color is optional; users may create a formatting-only annotation.
+- Persist original text anchors and independent formatting flags on each annotation (bold, italic, underline, strikethrough). Resolve overlapping flags by union of active annotations, independently of color blending. Editing/removing one source does not clear effects supplied by another. Clear formatting and clear color are separate actions; undo/redo preserves source records.
+- CSS Custom Highlight API supports text-decoration and color, but not font-weight/font-style. Use native highlights for compatible effects; for true bold/italic, use minimally invasive, reversible text-node wrappers and CSS font-weight/font-style. Partition into disjoint text segments, preserve links and original text, avoid destructive DOM edits, restore on navigation and handle framework rerenders. Do not substitute Unicode in source page text. If wrappers are unsafe, surface a fallback rather than silently changing content.
+- Apply within the actual permitted frame; respect native page styling and editable-field exclusions for annotation. Test mixed Hebrew/English, RTL, combining characters, line wrapping and text selection.
+
+## P1: portable styled text (Refont/FUTO concept)
+- Add Copy original, Copy with rich formatting (HTML plus original-text clipboard fallback), Copy as Markdown, and explicitly opt-in Copy as styled Unicode. Keep original text and flags as canonical; never replace anchors or searchable text with styled Unicode.
+- Provide serif and sans-serif bold, italic and bold italic using Mathematical Alphanumeric Symbols, including Letterlike Symbols exceptions (e.g. italic h = U+210E). Recreate the mappings as a reusable platform-neutral module with explicit tables; the exact previous FUTO YAML has not been recovered in this session.
+- Underline/strike plain-text approximations use U+0332 and U+0336 combining marks; apply by grapheme cluster where appropriate, preserve existing accents and avoid altering emoji sequences or creating duplicate marks. Offer plain-text fallback and preview because support varies.
+- Preserve whitespace, punctuation, unsupported scripts and existing mathematical notation. No invented italic digits: leave digits unchanged for italic or use a supported bold digit set for bold italic with a clear preview. Preserve Hebrew and other unmapped letters unchanged by math-alphabet conversion. Include serif/sans choice and an original-vs-output preview.
+- Mathematical symbols are intended for mathematical semantics, not ordinary styling. Warn about screen readers, search, indexing, font support and compatibility normalization. Rich text/ordinary text remain the preferred outputs. Never convert URLs, identifiers or actual math automatically.
+- Future optional explicit paste into focused editable fields (not automatic publication) can be considered separately; clipboard export is sufficient for initial release.
+- Test all A-Z/a-z mappings and exceptions, supported digit sets, supplementary-plane code points, combining accents, RTL, emoji, links and unchanged unsupported characters. Test combined flags and independent removal across intersecting annotations, restoration in subframes, formatting-only annotations and original-text copy.
+
 ## Acceptance
 - Create/reload/recolor/remove highlights in ordinary pages, LinkedIn articles, same-origin, permitted cross-origin, nested and dynamic iframes.
 - Duplicate frame URLs, repeated text, missing frames and revoked permissions fail safely.
@@ -36,6 +51,8 @@ Retain Canva-like picker, hex/RGB, opacity, recent colors and saved presets from
 - Unit tests for interval partition, color calculations and anchor resolution; browser tests for frame routing. Manual LinkedIn verification required before calling screenshot bug fixed.
 
 ## References
+- https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::highlight
+- https://www.unicode.org/faq/ligature_digraph.html
 - https://developer.chrome.com/docs/extensions/reference/manifest/content-scripts
 - https://developer.chrome.com/docs/modern-web-guidance/guides/ui-behaviors/highlight-text-ranges
 
