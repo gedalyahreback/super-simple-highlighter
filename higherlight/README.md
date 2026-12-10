@@ -1,4 +1,4 @@
-# HigherLight 0.1.0 — development prototype
+# HigherLight 0.1.1 — development prototype
 
 Standalone MV3 extension in this directory. No build tools or network services required. The legacy extension in the parent directory is unchanged. GPL-3.0-or-later, see ../LICENSE.
 
@@ -6,7 +6,9 @@ Standalone MV3 extension in this directory. No build tools or network services r
 1. Clone the repository and check out higherlight/frame-aware-overlap.
 2. Open chrome://extensions, enable Developer mode, choose Load unpacked, and select this higherlight directory (not the repository root).
 3. Refresh existing tabs. Grant site access where needed. The extension requests HTTP/HTTPS host access to support eligible cross-origin frames; restrict site access in Chrome if desired.
-4. Select text, right-click > HigherLight > choose a color or formatting, or use the popup / Alt+Shift+H. Use the popup to set custom color, opacity, overlap mode, edit or remove existing page annotations, or undo a removal.
+4. Select text, right-click > HigherLight > choose Highlight color to open a 24-swatch palette beside the selection, or choose a formatting command, or use the popup / Alt+Shift+H. Use the popup to set custom color, opacity, overlap mode, edit or remove existing page annotations, or undo a removal.
+
+The palette lives inside the selected frame, not inside Chrome's native menu (which only supports text labels for these items). Swatches have accessible color names; no visible HEX labels. Press Escape or click outside to dismiss.
 
 ## Test
 Run node tests/core.test.cjs from this directory. For manual browser fixtures, run python3 -m http.server 8765 here, and optionally a second server on 8766 from the same directory. Open http://localhost:8765/tests/fixture.html. Test overlapping ranges, bold/italic/underline/strike, formatting only, Hebrew/English, reload, nested/dynamic frames, cross-origin (port 8766), and intentionally duplicated frame URLs (must reject ambiguous frames). Compare on LinkedIn manually. Keep the original highlighter disabled on test pages when diagnosing conflicts.

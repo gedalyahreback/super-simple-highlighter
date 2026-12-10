@@ -45,7 +45,13 @@ async function select(frame,selector,start,end){
       const r=await message(frameUrl,{type:"apply",style});assert.ok(r?.ok,JSON.stringify(r));return r.id;
     };
     await ready(url);
-    const a=await apply(page,url,"#article",0,28,{color:"#FFEA55",alpha:1});
+    const selected=await select(page,"#article",0,28);
+    const palette=await message(url,{type:"open-palette",selectionText:selected});
+    assert.ok(palette?.ok,JSON.stringify(palette));
+    const dialog=page.getByRole("dialog",{name:"HigherLight color palette"});
+    assert.equal(await dialog.getByRole("button").count(),25);
+    await dialog.getByRole("button",{name:"Yellow",exact:true}).click();
+    await dialog.waitFor({state:"detached"});
     await eventually(()=>diag(url),r=>r?.resolved===1&&r.native+r.wrappers>0&&!r.running&&!r.error,"First highlight");
     const b=await apply(page,url,"#article",16,42,{color:"#60D9F5",alpha:1,bold:true,italic:true});
     await eventually(()=>diag(url),r=>r?.resolved===2&&r.segments===3&&r.wrappers>0&&!r.running&&!r.error,"Overlap and formatting");
@@ -61,6 +67,10 @@ async function select(frame,selector,start,end){
       await ready(f);await apply(target,f,"p",0,14,{color:"#FF507E",alpha:.9});
       await eventually(()=>diag(f),r=>r?.resolved===1&&!r.error&&!r.running,"Frame rendered "+f);
     }
+    await select(page,"#article",45,55);
+    assert.ok((await message(url,{type:"open-palette"}))?.ok);
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog",{name:"HigherLight color palette"}).waitFor({state:"detached"});
     await page.reload();
     await eventually(()=>diag(url),r=>r?.resolved===2&&!r.running&&!r.error,"Page restoration");
     await eventually(()=>diag(frameUrl),r=>r?.resolved===1&&!r.running&&!r.error,"Frame restoration");

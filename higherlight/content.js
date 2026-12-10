@@ -122,9 +122,10 @@ function showNotice(text){
   const el=document.createElement("div");el.textContent=text;Object.assign(el.style,{font:"14px system-ui",padding:"10px 14px",background:"#262238",color:"#fff",borderRadius:"8px",boxShadow:"0 2px 10px #0004"});noticeRoot.append(el);document.body.append(noticeHost);
   clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>noticeHost?.remove(),3500);
 }
-async function apply(style){
-  const a=selection();if(!a)return {ok:false,error:"Select non-editable webpage text first."};
+async function apply(style,captured=null){
+  const a=captured?.anchor||selection();if(!a)return {ok:false,error:"Select non-editable webpage text first."};
   const idn=await getIdentity();if(!idn)return {ok:false,error:"This embedded document cannot be identified uniquely."};
+  if(captured&&(captured.key!==idn.key||captured.url!==location.href))return {ok:false,error:"The page has changed. Select the text again."};
   if(!H.resolve(index().text,a))return {ok:false,error:"The selected passage cannot be distinguished from repeated text. Select a longer passage."};
   const normalized=H.style(style);
   if(!normalized.color&&!H.flags.some(f=>normalized[f]))return {ok:false,error:"Choose a color or formatting option."};
@@ -134,17 +135,88 @@ async function apply(style){
   const s=window.getSelection();if(s&&!s.isCollapsed&&s.toString()===a.exact)s.removeAllRanges();
   schedule();notice("HigherLight applied");return {ok:true,id};
 }
+// Chrome native context menus cannot render arbitrary per-item color swatches.
+// Display the palette in the originating document, anchored to the saved selection.
+let paletteHost=null,paletteCleanup=null;
+function closePalette(){
+  if(paletteCleanup)paletteCleanup();
+  paletteCleanup=null;
+  paletteHost?.remove();paletteHost=null;
+}
+const colorNames=["Yellow","Amber","Orange","Coral","Rose","Pink","Lavender","Violet","Periwinkle","Sky blue","Cyan","Turquoise","Emerald","Light green","Lime","Pale lime","Peach","Tan","Blue gray","Gray","White","Slate","Charcoal","Near black"];
+async function openPalette(expectedText){
+  closePalette();
+  const a=selection();
+  if(!a|| (typeof expectedText==="string"&&expectedText.trim()!==a.exact.trim()))
+    return {ok:false,error:"Select non-editable webpage text first."};
+  const rect=window.getSelection().getRangeAt(0).getBoundingClientRect();
+  const url=location.href,idn=await getIdentity();
+  if(!idn||url!==location.href||!H.resolve(index().text,a))return {ok:false,error:"The selected passage is no longer available or this frame is ambiguous."};
+  const captured={anchor:a,key:idn.key,url};
+  const host=document.createElement("div");paletteHost=host;
+  host.setAttribute("data-higherlight-ui","palette");
+  Object.assign(host.style,{all:"initial",position:"fixed",display:"block",zIndex:"2147483647",margin:"0",padding:"0",border:"0",visibility:"hidden",left:"0",top:"0"});
+  const root=host.attachShadow({mode:"open"});
+  const css=document.createElement("style");
+  css.textContent=":host{color-scheme:light dark}.panel{box-sizing:border-box;width:min(258px,calc(100vw - 12px));max-height:calc(100vh - 12px);overflow:auto;background:#242428;color:#fff;border:1px solid #666;border-radius:10px;box-shadow:0 5px 24px #0007;padding:10px;font:13px system-ui,sans-serif;direction:ltr}.head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:8px;font-weight:600}.close{border:0;background:transparent;color:inherit;font-size:20px;line-height:20px;padding:0 4px;cursor:pointer}.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}.swatch{box-sizing:border-box;display:block;width:100%;aspect-ratio:1;border:1px solid #999;border-radius:5px;cursor:pointer;padding:0}.swatch:hover,.swatch:focus-visible{outline:2px solid white;outline-offset:1px}.close:focus-visible{outline:2px solid white}";
+  const panel=document.createElement("div");panel.className="panel";panel.setAttribute("role","dialog");panel.setAttribute("aria-label","HigherLight color palette");
+  const header=document.createElement("div");header.className="head";
+  const title=document.createElement("span");title.textContent="Highlight color";
+  const dismiss=document.createElement("button");dismiss.className="close";dismiss.type="button";dismiss.textContent="×";dismiss.setAttribute("aria-label","Close color palette");dismiss.addEventListener("click",closePalette);
+  header.append(title,dismiss);
+  const grid=document.createElement("div");grid.className="grid";
+  let busy=false;
+  for(const [i,color] of H.palette.entries()){
+    const b=document.createElement("button");b.type="button";b.className="swatch";b.style.backgroundColor=color;
+    b.setAttribute("aria-label",colorNames[i]||"Color "+(i+1));b.title=colorNames[i]||"Color "+(i+1);
+    // Keep the saved selection intact on pointer interaction; keyboard access is still available.
+    b.addEventListener("pointerdown",e=>e.preventDefault());
+    b.addEventListener("click",async e=>{
+      if(!e.isTrusted||busy||paletteHost!==host)return;
+      busy=true;closePalette();
+      try{const result=await apply({...H.defaults,color},captured);if(!result?.ok)notice(result?.error||"Could not apply the color.");}
+      catch(err){notice(String(err.message||err));}
+    });
+    grid.append(b);
+  }
+  panel.append(header,grid);root.append(css,panel);document.body.append(host);
+  const bounds=host.getBoundingClientRect(),gap=6;
+  const left=Math.max(gap,Math.min(rect.left,innerWidth-bounds.width-gap));
+  const below=rect.bottom+gap,above=rect.top-bounds.height-gap;
+  const top=Math.max(gap,Math.min(below+bounds.height<=innerHeight?below:above>=gap?above:below,innerHeight-bounds.height-gap));
+  Object.assign(host.style,{left:left+"px",top:top+"px",visibility:"visible"});
+  const outside=e=>{if(!e.composedPath().includes(host))closePalette()};
+  const escape=e=>{if(e.key==="Escape"){e.preventDefault();closePalette()}};
+  const onScroll=e=>{if(!e.composedPath().includes(host))closePalette()};
+  document.addEventListener("pointerdown",outside,true);
+  document.addEventListener("keydown",escape,true);
+  document.addEventListener("scroll",onScroll,true);
+  addEventListener("resize",closePalette);
+  addEventListener("pagehide",closePalette);
+  paletteCleanup=()=>{
+    document.removeEventListener("pointerdown",outside,true);
+    document.removeEventListener("keydown",escape,true);
+    document.removeEventListener("scroll",onScroll,true);
+    removeEventListener("resize",closePalette);
+    removeEventListener("pagehide",closePalette);
+  };
+  // A focusable dialog supports keyboard navigation without relying on a live DOM selection.
+  grid.firstElementChild?.focus({preventScroll:true});
+  return {ok:true};
+}
+
 chrome.runtime.onMessage.addListener((m,sender,reply)=>{
   if(sender.id!==chrome.runtime.id)return;
   if(m.type==="diagnostics"){reply({...lastRender,native:nativeNames.size,wrappers:ownWrappers.size,running,dirty});return;}
   if(m.type==="selection"){reply({selected:!!selection(),focused:document.hasFocus()});return;}
-  if(m.type==="apply"){apply(m.style).then(reply,e=>reply({ok:false,error:e.message}));return true;}
+  if(m.type==="open-palette"){openPalette(m.selectionText).then(reply,e=>reply({ok:false,error:e.message}));return true;}
+  if(m.type==="apply"){closePalette();apply(m.style).then(reply,e=>reply({ok:false,error:e.message}));return true;}
   if(m.type==="refresh"){schedule();reply({ok:true});return}
   if(m.type==="notice"){notice(m.text);reply({ok:true});}
 });
 chrome.storage.onChanged.addListener((changes,area)=>{if(area==="local"&&Object.keys(changes).some(k=>k.startsWith(PREFIX)||k==="hl:blend"))schedule()});
 document.addEventListener("selectionchange",()=>{if(dirty&&window.getSelection()?.isCollapsed)schedule()});
-addEventListener("popstate",schedule);addEventListener("hashchange",schedule);
+addEventListener("popstate",()=>{closePalette();schedule()});addEventListener("hashchange",()=>{closePalette();schedule()});
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",schedule);
 observe();schedule();
 })();

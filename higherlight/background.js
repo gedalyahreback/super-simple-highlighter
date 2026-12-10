@@ -30,7 +30,6 @@ async function setup(){
   chrome.contextMenus.create({id:"hl-root",title:"HigherLight",contexts:["selection"]});
   chrome.contextMenus.create({id:"hl-current",parentId:"hl-root",title:"Apply current style",contexts:["selection"]});
   chrome.contextMenus.create({id:"hl-colors",parentId:"hl-root",title:"Highlight color",contexts:["selection"]});
-  for(const [i,color] of H.palette.entries())chrome.contextMenus.create({id:"hl-color:"+i,parentId:"hl-colors",title:color,contexts:["selection"]});
   for(const flag of H.flags)chrome.contextMenus.create({id:"hl-format:"+flag,parentId:"hl-root",title:flag==="strike"?"Strikethrough":flag[0].toUpperCase()+flag.slice(1),contexts:["selection"]});
 }
 chrome.runtime.onInstalled.addListener(()=>setup().catch(console.error));
@@ -44,7 +43,13 @@ chrome.contextMenus.onClicked.addListener(async(info,tab)=>{
     let style;
     const id=String(info.menuItemId);
     if(id==="hl-current")style=(await chrome.storage.local.get("hl:style"))["hl:style"]||H.defaults;
-    else if(id.startsWith("hl-color:"))style={...H.defaults,color:H.palette[Number(id.split(":")[1])]};
+    else if(id==="hl-colors"){
+      const response=await send(tab.id,frameId,{type:"open-palette",selectionText:info.selectionText});
+      if(!response?.ok)throw Error(response?.error||"Cannot open color palette. Reload the page and check site permissions.");
+      await chrome.action.setBadgeText({tabId:tab.id,text:""});
+      await chrome.action.setTitle({tabId:tab.id,title:"HigherLight"});
+      return;
+    }
     else if(id.startsWith("hl-format:"))style={color:null,[id.split(":")[1]]:true};
     else return;
     await apply(tab.id,frameId,style);await chrome.action.setBadgeText({tabId:tab.id,text:""});await chrome.action.setTitle({tabId:tab.id,title:"HigherLight"});
