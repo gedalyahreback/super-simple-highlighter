@@ -1,14 +1,16 @@
 {
   "manifest_version": 3,
   "name": "HigherLight (Development)",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Local, frame-aware highlighting and text formatting.",
   "permissions": [
     "storage",
     "unlimitedStorage",
     "contextMenus",
     "webNavigation",
-    "scripting"
+    "scripting",
+    "alarms",
+    "nativeMessaging"
   ],
   "host_permissions": [
     "http://*/*",
