@@ -1,5 +1,6 @@
 /* HigherLight — GPL-3.0-or-later */
-importScripts("core.js");
+importScripts("core.js","updater.js");
+Updater.start();
 const H=globalThis.HigherLight;
 const PREFIX="hl:record:";
 async function frames(tabId){return (await chrome.webNavigation.getAllFrames({tabId}))||[]}
@@ -109,6 +110,7 @@ chrome.commands.onCommand.addListener(async(command,tab)=>{
 chrome.runtime.onMessage.addListener((m,sender,reply)=>{
   if(sender.id!==chrome.runtime.id)return;
   if(m.type==="identity"){identity(sender).then(value=>reply({ok:!!value,value}),e=>reply({ok:false,error:e.message}));return true;}
+  if(m.type==="update-now"&&sender.url?.startsWith(chrome.runtime.getURL("popup.html"))){Updater.check().then(reply,e=>reply({error:e.message}));return true;}
   if(m.type==="popup-apply"&&!sender.tab){
     (async()=>{const tabId=m.tabId;return apply(tabId,await selectedFrame(tabId),m.style)})().then(reply,e=>reply({ok:false,error:e.message}));return true;
   }
